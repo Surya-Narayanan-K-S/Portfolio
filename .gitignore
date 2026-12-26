@@ -1,0 +1,20 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.env*
+# local design references, never deploy
+public/_reference
+
+# IDE configuration
+.idea/
+
+# Go & Android build artifacts
+server/*.exe
+android/.gradle/
+android/build/
+android/app/build/
+
+# Internal development files
+AGENTS.md
+phase1-audit.txt

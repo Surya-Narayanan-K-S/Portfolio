@@ -1,0 +1,110 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { CENTRE, DESIGN, INTERACTION, PXU } from "@/config/arrival";
+import { DESIGN_ASPECT } from "@/config/chapters";
+import { pointer, useExperience } from "@/state/experience";
+import { astronautControl } from "./astronautMotion";
+const DEG = Math.PI / 180;
+/**
+ * The cursor as the Arrival chapter's layers see it. Written once per frame by `CursorRig`, read by the layers that answer it.
+ *  - `presence`: 0..1, eases in when a mouse or pen is over the page and out (slowly) when it leaves, so everything recovers calmly.
+ *  - `sx`, `sy`: the smoothed cursor, -1..1 (y up), scaled by `presence`. Zero for touch, for keyboard-only visitors and under reduced motion.
+ *  - `x`, `y`: the cursor in design pixels of the reference frame, as seen on screen.
+ * Only the astronaut, its particles and the nebula read this; the environment itself never moves with the cursor.
+ */
+export const cursorField = { presence: 0, sx: 0, sy: 0, x: CENTRE.x, y: CENTRE.y };
+/**
+ * The part of the 1376 x 768 design frame that is on screen right now (design pixels): its centre and size. Written by `FramingRig`,
+ * read by everything that converts between screen and design pixels (the cursor, particle sizes).
+ */
+export const framing = { cx: CENTRE.x, cy: CENTRE.y, wd: DESIGN.width, hd: DESIGN.height };
+/**
+ * Responsive framing for screens narrower than 16:9 and wider than about 2.33:1 (see `INTERACTION.framing`). It only sets a view window on the
+ * existing camera, so the Phase 1 director still owns the camera, its position, its field of view and its transitions. Everything between
+ * those limits (including the approved 1376 x 768 composition) is left exactly as it was.
+ */
+export function FramingRig() {
+    const last = useRef({ w: 0, h: 0, fov: 0 });
+    useFrame((state) => {
+        const camera = state.camera;
+        const w = state.size.width;
+        const h = Math.max(1, state.size.height);
+        const aspect = w / h;
+        const fov = camera.fov;
+        const tanFull = Math.tan((fov * DEG) / 2);
+        const F = INTERACTION.framing;
+        let hd;
+        let cx = CENTRE.x;
+        if (aspect >= DESIGN_ASPECT - 1e-3) {
+            // The director fits the frame's height. Beyond about 2.33:1 the drawn area runs out at the sides, so crop top and bottom instead.
+            hd = Math.min(DESIGN.height, F.drawnWidth / aspect);
+        }
+        else {
+            // The director fits the frame's width, which on a narrow screen is a band; stay on the height instead and crop the sides.
+            hd = Math.min(DESIGN.width / aspect, F.maxHeight);
+            const pan = Math.min(1, Math.max(0, (F.panFrom - aspect) / F.panSpan));
+            cx = CENTRE.x + (F.focusX - CENTRE.x) * pan;
+        }
+        const wd = hd * aspect;
+        // Keep the window inside what is drawn (the picture plus its overscan).
+        cx = Math.min(1582 - wd / 2, Math.max(-206 + wd / 2, cx));
+        const zoom = tanFull / ((hd * PXU) / 2);
+        const l = last.current;
+        const identity = Math.abs(zoom - 1) < 1e-4 && Math.abs(cx - CENTRE.x) < 1e-3;
+        if (identity) {
+            if (camera.view?.enabled) {
+                camera.clearViewOffset();
+                camera.updateProjectionMatrix();
+            }
+            l.w = 0;
+        }
+        else if (l.w !== w || l.h !== h || Math.abs(l.fov - fov) > 1e-4 || framing.cx !== cx) {
+            const fullW = w * zoom;
+            const fullH = h * zoom;
+            camera.setViewOffset(fullW, fullH, (fullW - w) / 2 + ((cx - CENTRE.x) / hd) * h, (fullH - h) / 2, w, h);
+            l.w = w;
+            l.h = h;
+            l.fov = fov;
+        }
+        framing.cx = cx;
+        framing.cy = CENTRE.y;
+        framing.hd = hd;
+        framing.wd = wd;
+    }, -95);
+    useEffect(() => () => {
+        Object.assign(framing, { cx: CENTRE.x, cy: CENTRE.y, wd: DESIGN.width, hd: DESIGN.height });
+    }, []);
+    return null;
+}
+/** Mount once inside the Arrival scene. Updates `cursorField` and gives the astronaut its lean toward the cursor. */
+export function CursorRig() {
+    useFrame((_, delta) => {
+        const dt = Math.min(delta, 0.1);
+        const reduced = useExperience.getState().reducedMotion;
+        const live = pointer.active && !reduced;
+        const f = cursorField;
+        f.presence += ((live ? 1 : 0) - f.presence) * (1 - Math.exp(-dt * (live ? INTERACTION.presence.in : INTERACTION.presence.out)));
+        if (f.presence < 1e-3 && !live)
+            f.presence = 0;
+        // The lean follows the cursor scaled by `presence`, so it settles back calmly by itself when the cursor leaves the window.
+        const k = 1 - Math.exp(-dt * INTERACTION.follow);
+        f.sx += ((reduced ? 0 : pointer.rawX * f.presence) - f.sx) * k;
+        f.sy += ((reduced ? 0 : pointer.rawY * f.presence) - f.sy) * k;
+        if (Math.abs(f.sx) < 1e-4)
+            f.sx = 0;
+        if (Math.abs(f.sy) < 1e-4)
+            f.sy = 0;
+        // Whole-body lean (approved terms in MOTION.astronaut.cursor). Screen y is up in the cursor, down in the picture.
+        astronautControl.mouseX = f.sx;
+        astronautControl.mouseY = -f.sy;
+        f.x = framing.cx + (pointer.rawX * framing.wd) / 2;
+        f.y = framing.cy - (pointer.rawY * framing.hd) / 2;
+    }, -90);
+    useEffect(() => () => {
+        astronautControl.mouseX = 0;
+        astronautControl.mouseY = 0;
+        Object.assign(cursorField, { presence: 0, sx: 0, sy: 0, x: CENTRE.x, y: CENTRE.y });
+    }, []);
+    return null;
+}
