@@ -119,8 +119,8 @@ export const TEXT_MATTER = {
 export const PANEL_OUT = { duration: 0.3, y: -8 };
 /** Chapter input (section 8): a scroll is a trigger, not a scrubber. */
 export const INPUT = {
-    wheel: { threshold: 60, window: 0.4, lockAfter: 0.6 },
-    swipe: { distance: 48, time: 0.6 },
+    wheel: { threshold: 25, window: 0.4, lockAfter: 0.5 },
+    swipe: { distance: 32, time: 0.6 },
 };
 /** About's own ambient clock: the same capped step as Arrival's. */
 export const ABOUT_MOTION = { maxStep: 0.1, settle: 0.8 };

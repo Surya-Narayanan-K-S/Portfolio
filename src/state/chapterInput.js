@@ -55,11 +55,11 @@ function regionCanScroll(target, direction) {
     const region = target instanceof Element ? target.closest(SCROLL_REGION) : null;
     if (!(region instanceof HTMLElement))
         return false;
-    if (region.scrollHeight <= region.clientHeight + 1)
+    if (region.scrollHeight <= region.clientHeight + 4)
         return false;
     if (direction > 0)
-        return region.scrollTop + region.clientHeight < region.scrollHeight - 1;
-    return region.scrollTop > 1;
+        return region.scrollTop + region.clientHeight < region.scrollHeight - 2;
+    return region.scrollTop > 2;
 }
 function isControl(target) {
     if (!(target instanceof HTMLElement))
