@@ -86,14 +86,23 @@ export function useChapterInput() {
         const onWheel = (e) => {
             const t = now();
             const s = useExperience.getState();
-            if (s.from !== s.to || t < lockedUntil || !idle()) {
-                sum = 0;
-                return;
-            }
             if (e.ctrlKey)
                 return; // pinch-zoom on trackpads
             const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
             const dy = e.deltaY * scale;
+            if (s.from !== s.to) {
+                // If the user scrolls again mid-transition after the initial lock, smoothly hurry it to completion.
+                if (s.intro === "done" && t >= lockedUntil && Math.abs(dy) >= INPUT.wheel.threshold) {
+                    lockedUntil = t + INPUT.wheel.lockAfter;
+                    skipTransition(TRANSITION_SKIP.seconds);
+                }
+                sum = 0;
+                return;
+            }
+            if (t < lockedUntil || !idle()) {
+                sum = 0;
+                return;
+            }
             if (t - lastWheel > INPUT.wheel.window || Math.sign(dy) !== Math.sign(sum)) {
                 sum = 0;
                 sumStart = t;
